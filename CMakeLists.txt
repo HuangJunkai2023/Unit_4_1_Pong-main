@@ -48,12 +48,9 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/ST7789V2_Driver_STM32L4/Core/Src/LCD.c
     ${CMAKE_SOURCE_DIR}/ST7789V2_Driver_STM32L4/Core/Src/ST7789V2_Driver.c
     ${CMAKE_SOURCE_DIR}/Joystick/Joystick.c
-    ${CMAKE_SOURCE_DIR}/Buzzer/Buzzer.c
-    ${CMAKE_SOURCE_DIR}/PWM/PWM.c
-    ${CMAKE_SOURCE_DIR}/Ball/Ball.c
-    ${CMAKE_SOURCE_DIR}/Paddle/Paddle.c
-    ${CMAKE_SOURCE_DIR}/PongEngine/PongEngine.c
-
+    ${CMAKE_SOURCE_DIR}/MazeGame/MazeGame.c
+    ${CMAKE_SOURCE_DIR}/MazeMap/MazeMap.c
+    ${CMAKE_SOURCE_DIR}/Raycaster/Raycaster.c
 )
 
 # Add include paths
@@ -62,11 +59,9 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}
     ${CMAKE_SOURCE_DIR}/ST7789V2_Driver_STM32L4/Core/Inc
     ${CMAKE_SOURCE_DIR}/Joystick
-    ${CMAKE_SOURCE_DIR}/Buzzer
-    ${CMAKE_SOURCE_DIR}/PWM
-    ${CMAKE_SOURCE_DIR}/Ball
-    ${CMAKE_SOURCE_DIR}/Paddle
-    ${CMAKE_SOURCE_DIR}/PongEngine
+    ${CMAKE_SOURCE_DIR}/MazeGame
+    ${CMAKE_SOURCE_DIR}/MazeMap
+    ${CMAKE_SOURCE_DIR}/Raycaster
 )
 
 # Add project symbols (macros)

@@ -24,6 +24,7 @@ typedef struct {
 } MazeGame_t;
 
 void MazeGame_Init(MazeGame_t* game);
+void MazeGame_Start(MazeGame_t* game);
 void MazeGame_Update(MazeGame_t* game, UserInput input, MazeButtons_t buttons, uint32_t delta_ms);
 void MazeGame_Draw(MazeGame_t* game);
 uint8_t MazeGame_IsFinished(MazeGame_t* game);

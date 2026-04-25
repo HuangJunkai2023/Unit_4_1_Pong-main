@@ -10,6 +10,7 @@ void PeriphCommonClock_Config(void);
 
 #include "Joystick.h"
 #include "LCD.h"
+#include "Menu.h"
 #include "MazeGame.h"
 
 #include <stdint.h>
@@ -40,8 +41,9 @@ Joystick_cfg_t joystick_cfg = {
     .setup_done = 0
 };
 
-static Joystick_t joystick_data;
+Joystick_t joystick_data;
 static MazeGame_t maze_game;
+static MenuSystem menu;
 static uint8_t buttons_previous = 0;
 
 #define FPS 60
@@ -136,11 +138,82 @@ static UserInput read_direction_buttons(void)
 static void draw_boot_title(void)
 {
     LCD_Fill_Buffer(0);
-    LCD_printString("3D", 44, 42, 4, 4);
-    LCD_printString("Ray-casting", 104, 52, 1, 2);
-    LCD_printString("Maze", 46, 108, 2, 3);
-    LCD_printString("Calibrating", 58, 182, 8, 2);
-    LCD_printString("joystick...", 62, 202, 1, 2);
+    LCD_printString("MENU SYSTEM", 40, 50, 1, 2);
+    LCD_printString("Starting...", 50, 100, 1, 2);
+}
+
+static void reset_button_edges(void)
+{
+    buttons_previous = any_board_button_down();
+}
+
+static void draw_placeholder_screen(const char* title)
+{
+    LCD_Fill_Buffer(0);
+    LCD_printString("MAIN MENU", 50, 18, 1, 2);
+    LCD_printString((char*)title, 72, 86, 1, 2);
+    LCD_printString("Coming soon", 54, 132, 8, 2);
+    LCD_printString("Press BT3", 68, 210, 1, 1);
+    LCD_printString("to return", 76, 226, 1, 1);
+    LCD_Refresh(&cfg0);
+}
+
+static MenuState PlaceholderGame_Run(const char* title)
+{
+    reset_button_edges();
+    draw_placeholder_screen(title);
+
+    while (1) {
+        const MazeButtons_t buttons = read_buttons();
+        if (buttons.start_pressed) {
+            HAL_Delay(120);
+            return MENU_STATE_HOME;
+        }
+        HAL_Delay(16);
+    }
+}
+
+static MenuState Game1_Run(void)
+{
+    uint32_t last_tick = HAL_GetTick();
+
+    MazeGame_Init(&maze_game);
+    MazeGame_Start(&maze_game);
+    reset_button_edges();
+
+    while (1)
+    {
+        const uint32_t now = HAL_GetTick();
+        MazeButtons_t buttons;
+        UserInput input;
+
+        if ((now - last_tick) < FRAME_TIME_MS) {
+            continue;
+        }
+
+        input.direction = CENTRE;
+        input.magnitude = 0.0f;
+        input.angle = -1.0f;
+
+        Joystick_Read(&joystick_cfg, &joystick_data);
+        input = read_direction_buttons();
+        if (input.direction == CENTRE) {
+            input = Joystick_GetInput(&joystick_data);
+        }
+
+        buttons = read_buttons();
+
+        if (maze_game.state == MAZE_GAME_WIN && buttons.start_pressed) {
+            HAL_Delay(120);
+            return MENU_STATE_HOME;
+        }
+
+        MazeGame_Update(&maze_game, input, buttons, now - last_tick);
+        MazeGame_Draw(&maze_game);
+        LCD_Refresh(&cfg0);
+
+        last_tick = now;
+    }
 }
 
 /**
@@ -149,7 +222,7 @@ static void draw_boot_title(void)
   */
 int main(void)
 {
-    uint32_t last_tick;
+    MenuState current_state = MENU_STATE_HOME;
 
     HAL_Init();
     SystemClock_Config();
@@ -168,37 +241,33 @@ int main(void)
     HAL_Delay(1800);
     Joystick_Calibrate(&joystick_cfg);
 
-    MazeGame_Init(&maze_game);
-    printf("Maze game initialized.\n");
-
-    last_tick = HAL_GetTick();
+    Menu_Init(&menu);
+    printf("Menu system initialized. Press BT3 to select.\n");
 
     while (1)
     {
-        uint32_t now = HAL_GetTick();
-        MazeButtons_t buttons;
-        UserInput input;
+        switch (current_state) {
+            case MENU_STATE_HOME:
+                reset_button_edges();
+                current_state = Menu_Run(&menu);
+                break;
 
-        if ((now - last_tick) < FRAME_TIME_MS) {
-            continue;
+            case MENU_STATE_GAME_1:
+                current_state = Game1_Run();
+                break;
+
+            case MENU_STATE_GAME_2:
+                current_state = PlaceholderGame_Run("Game 2");
+                break;
+
+            case MENU_STATE_GAME_3:
+                current_state = PlaceholderGame_Run("Game 3");
+                break;
+
+            default:
+                current_state = MENU_STATE_HOME;
+                break;
         }
-
-        input.direction = CENTRE;
-        input.magnitude = 0.0f;
-        input.angle = -1.0f;
-
-        Joystick_Read(&joystick_cfg, &joystick_data);
-        input = read_direction_buttons();
-        if (input.direction == CENTRE) {
-            input = Joystick_GetInput(&joystick_data);
-        }
-        buttons = read_buttons();
-
-        MazeGame_Update(&maze_game, input, buttons, now - last_tick);
-        MazeGame_Draw(&maze_game);
-        LCD_Refresh(&cfg0);
-
-        last_tick = now;
     }
 }
 

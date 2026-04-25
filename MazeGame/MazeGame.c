@@ -82,6 +82,13 @@ void MazeGame_Init(MazeGame_t* game)
     game->state = MAZE_GAME_TITLE;
 }
 
+void MazeGame_Start(MazeGame_t* game)
+{
+    MazeGame_ResetPlayer(game);
+    game->elapsed_ms = 0;
+    game->state = MAZE_GAME_PLAYING;
+}
+
 void MazeGame_Update(MazeGame_t* game, UserInput input, MazeButtons_t buttons, uint32_t delta_ms)
 {
     const float dt = (float)delta_ms / 1000.0f;

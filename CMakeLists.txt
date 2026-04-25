@@ -48,6 +48,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/ST7789V2_Driver_STM32L4/Core/Src/LCD.c
     ${CMAKE_SOURCE_DIR}/ST7789V2_Driver_STM32L4/Core/Src/ST7789V2_Driver.c
     ${CMAKE_SOURCE_DIR}/Joystick/Joystick.c
+    ${CMAKE_SOURCE_DIR}/Menu/Menu.c
     ${CMAKE_SOURCE_DIR}/MazeGame/MazeGame.c
     ${CMAKE_SOURCE_DIR}/MazeMap/MazeMap.c
     ${CMAKE_SOURCE_DIR}/Raycaster/Raycaster.c
@@ -59,6 +60,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}
     ${CMAKE_SOURCE_DIR}/ST7789V2_Driver_STM32L4/Core/Inc
     ${CMAKE_SOURCE_DIR}/Joystick
+    ${CMAKE_SOURCE_DIR}/Menu
     ${CMAKE_SOURCE_DIR}/MazeGame
     ${CMAKE_SOURCE_DIR}/MazeMap
     ${CMAKE_SOURCE_DIR}/Raycaster

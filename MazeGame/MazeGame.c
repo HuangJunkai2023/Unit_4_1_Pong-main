@@ -17,6 +17,7 @@
 #define COLOUR_TEXT 2
 #define COLOUR_HINT 8
 #define COLOUR_TIMER 3
+#define COLOUR_ACCENT 4
 
 static float MazeGame_NormalizeAngle(float angle)
 {
@@ -56,20 +57,20 @@ static void MazeGame_TryMove(MazeGame_t* game, float distance)
 static void MazeGame_DrawTitle(void)
 {
     LCD_Fill_Buffer(0);
-    LCD_printString("MAZE 3D", 48, 28, COLOUR_TEXT, 3);
-    LCD_printString("Find the exit", 54, 84, 1, 2);
-    LCD_printString("Joystick:", 24, 128, COLOUR_HINT, 2);
-    LCD_printString("UP/DOWN turn", 24, 148, 1, 2);
-    LCD_printString("LEFT/RIGHT move", 24, 168, 1, 2);
-    LCD_printString("Press any key", 40, 206, COLOUR_TEXT, 2);
+    LCD_printString("3D", 44, 42, COLOUR_ACCENT, 4);
+    LCD_printString("Ray-casting", 104, 52, 1, 2);
+    LCD_printString("Maze", 46, 108, COLOUR_TEXT, 3);
+    LCD_printString("press button", 42, 176, 1, 2);
+    LCD_printString("to start", 72, 196, COLOUR_HINT, 2);
 }
 
 static void MazeGame_DrawWin(void)
 {
     LCD_Fill_Buffer(0);
-    LCD_printString("YOU WIN", 56, 56, COLOUR_TEXT, 3);
-    LCD_printString("Exit found", 70, 112, 1, 2);
-    LCD_printString("Press any key", 40, 176, COLOUR_HINT, 2);
+    LCD_printString("YOU WIN", 46, 56, COLOUR_TEXT, 3);
+    LCD_printString("Exit found", 68, 108, 1, 2);
+    LCD_printString("press button", 42, 176, 1, 2);
+    LCD_printString("to restart", 58, 196, COLOUR_HINT, 2);
 }
 
 void MazeGame_Init(MazeGame_t* game)

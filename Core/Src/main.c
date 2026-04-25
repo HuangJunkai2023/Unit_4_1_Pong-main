@@ -47,6 +47,15 @@ static uint8_t buttons_previous = 0;
 #define FPS 60
 #define FRAME_TIME_MS (1000 / FPS)
 
+#define EXT_BTN_FORWARD_GPIO_Port GPIOA
+#define EXT_BTN_FORWARD_Pin GPIO_PIN_6
+#define EXT_BTN_BACKWARD_GPIO_Port GPIOA
+#define EXT_BTN_BACKWARD_Pin GPIO_PIN_7
+#define EXT_BTN_LEFT_GPIO_Port GPIOC
+#define EXT_BTN_LEFT_Pin GPIO_PIN_8
+#define EXT_BTN_RIGHT_GPIO_Port GPIOC
+#define EXT_BTN_RIGHT_Pin GPIO_PIN_9
+
 /**
  * @brief Redirect printf to UART for debugging
  */
@@ -77,6 +86,63 @@ static MazeButtons_t read_buttons(void)
     return buttons;
 }
 
+static uint8_t is_active_low_pressed(GPIO_TypeDef* port, uint16_t pin)
+{
+    return (uint8_t)(HAL_GPIO_ReadPin(port, pin) == GPIO_PIN_RESET);
+}
+
+static UserInput read_direction_buttons(void)
+{
+    const uint8_t forward_pressed = is_active_low_pressed(EXT_BTN_FORWARD_GPIO_Port, EXT_BTN_FORWARD_Pin);
+    const uint8_t backward_pressed = is_active_low_pressed(EXT_BTN_BACKWARD_GPIO_Port, EXT_BTN_BACKWARD_Pin);
+    const uint8_t left_pressed = is_active_low_pressed(EXT_BTN_LEFT_GPIO_Port, EXT_BTN_LEFT_Pin);
+    const uint8_t right_pressed = is_active_low_pressed(EXT_BTN_RIGHT_GPIO_Port, EXT_BTN_RIGHT_Pin);
+    UserInput input = {
+        .direction = CENTRE,
+        .magnitude = 0.0f,
+        .angle = -1.0f
+    };
+
+    if (forward_pressed && !backward_pressed) {
+        if (left_pressed && !right_pressed) {
+            input.direction = S;
+        } else if (right_pressed && !left_pressed) {
+            input.direction = N;
+        } else {
+            input.direction = E;
+        }
+    } else if (backward_pressed && !forward_pressed) {
+        if (left_pressed && !right_pressed) {
+            input.direction = S;
+        } else if (right_pressed && !left_pressed) {
+            input.direction = N;
+        } else {
+            input.direction = W;
+        }
+    } else if (left_pressed && !right_pressed) {
+        input.direction = S;
+    } else if (right_pressed && !left_pressed) {
+        input.direction = N;
+    }
+
+    if (input.direction != CENTRE) {
+        input.magnitude = 1.0f;
+        input.angle = 0.0f;
+    }
+
+    return input;
+}
+
+static void draw_boot_title(void)
+{
+    LCD_Fill_Buffer(0);
+    LCD_printString("3D", 44, 42, 4, 4);
+    LCD_printString("Ray-casting", 104, 52, 1, 2);
+    LCD_printString("Maze", 46, 108, 2, 3);
+    LCD_printString("Calibrating", 58, 182, 8, 2);
+    LCD_printString("joystick...", 62, 202, 1, 2);
+}
+
 /**
   * @brief  The application entry point - ray-casting maze demo
   * @retval int
@@ -97,9 +163,9 @@ int main(void)
     LCD_Set_Palette(PALETTE_VINTAGE);
     Joystick_Init(&joystick_cfg);
 
-    LCD_Fill_Buffer(0);
-    LCD_printString("Calibrating", 42, 108, 1, 2);
+    draw_boot_title();
     LCD_Refresh(&cfg0);
+    HAL_Delay(1800);
     Joystick_Calibrate(&joystick_cfg);
 
     MazeGame_Init(&maze_game);
@@ -122,7 +188,10 @@ int main(void)
         input.angle = -1.0f;
 
         Joystick_Read(&joystick_cfg, &joystick_data);
-        input = Joystick_GetInput(&joystick_data);
+        input = read_direction_buttons();
+        if (input.direction == CENTRE) {
+            input = Joystick_GetInput(&joystick_data);
+        }
         buttons = read_buttons();
 
         MazeGame_Update(&maze_game, input, buttons, now - last_tick);

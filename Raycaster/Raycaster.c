@@ -15,9 +15,7 @@
 
 #define COLOUR_SKY 14
 #define COLOUR_FLOOR 6
-#define COLOUR_WALL_NEAR 2
-#define COLOUR_WALL_MID 1
-#define COLOUR_WALL_FAR 12
+#define COLOUR_WALL 2
 #define COLOUR_EXIT 8
 
 static float ray_angle_offsets[RAYCASTER_NUM_RAYS];
@@ -36,21 +34,13 @@ static float Raycaster_NormalizeAngle(float angle)
     return angle;
 }
 
-static uint8_t Raycaster_GetWallColour(float distance, uint8_t side, MazeTile_t tile)
+static uint8_t Raycaster_GetWallColour(MazeTile_t tile)
 {
     if (tile == MAZE_TILE_EXIT) {
         return COLOUR_EXIT;
     }
 
-    if (distance < 2.5f) {
-        return side ? COLOUR_WALL_MID : COLOUR_WALL_NEAR;
-    }
-
-    if (distance < 5.0f) {
-        return side ? COLOUR_WALL_FAR : COLOUR_WALL_MID;
-    }
-
-    return COLOUR_WALL_FAR;
+    return COLOUR_WALL;
 }
 
 void Raycaster_Init(void)
@@ -86,7 +76,6 @@ void Raycaster_DrawFrame(float player_x, float player_y, float player_angle)
         float side_dist_y;
         int step_x;
         int step_y;
-        uint8_t side = 0;
         MazeTile_t hit_tile = MAZE_TILE_EMPTY;
         float ray_distance = 0.0f;
         float perp_wall_dist;
@@ -117,12 +106,10 @@ void Raycaster_DrawFrame(float player_x, float player_y, float player_angle)
                 map_x += step_x;
                 ray_distance = side_dist_x;
                 side_dist_x += delta_dist_x;
-                side = 0;
             } else {
                 map_y += step_y;
                 ray_distance = side_dist_y;
                 side_dist_y += delta_dist_y;
-                side = 1;
             }
 
             hit_tile = MazeMap_GetTile(map_x, map_y);
@@ -148,7 +135,7 @@ void Raycaster_DrawFrame(float player_x, float player_y, float player_angle)
             draw_end = RAYCASTER_SCREEN_HEIGHT;
         }
 
-        wall_colour = Raycaster_GetWallColour(perp_wall_dist, side, hit_tile);
+        wall_colour = Raycaster_GetWallColour(hit_tile);
         column_x = ray_index * RAYCASTER_COLUMN_WIDTH;
         LCD_Draw_Rect((uint16_t)column_x, (uint16_t)draw_start, RAYCASTER_COLUMN_WIDTH,
                       (uint16_t)(draw_end - draw_start), wall_colour, 1);

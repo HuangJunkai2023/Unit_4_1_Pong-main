@@ -19,6 +19,7 @@ typedef struct {
     float player_x;
     float player_y;
     float player_angle;
+    uint32_t elapsed_ms;
     MazeGameState_t state;
 } MazeGame_t;
 

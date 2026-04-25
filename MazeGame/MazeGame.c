@@ -16,6 +16,7 @@
 
 #define COLOUR_TEXT 2
 #define COLOUR_HINT 8
+#define COLOUR_TIMER 3
 
 static float MazeGame_NormalizeAngle(float angle)
 {
@@ -58,8 +59,8 @@ static void MazeGame_DrawTitle(void)
     LCD_printString("MAZE 3D", 48, 28, COLOUR_TEXT, 3);
     LCD_printString("Find the exit", 54, 84, 1, 2);
     LCD_printString("Joystick:", 24, 128, COLOUR_HINT, 2);
-    LCD_printString("UP/DOWN move", 24, 148, 1, 2);
-    LCD_printString("LEFT/RIGHT turn", 24, 168, 1, 2);
+    LCD_printString("UP/DOWN turn", 24, 148, 1, 2);
+    LCD_printString("LEFT/RIGHT move", 24, 168, 1, 2);
     LCD_printString("Press any key", 40, 206, COLOUR_TEXT, 2);
 }
 
@@ -76,6 +77,7 @@ void MazeGame_Init(MazeGame_t* game)
     MazeMap_Init();
     Raycaster_Init();
     MazeGame_ResetPlayer(game);
+    game->elapsed_ms = 0;
     game->state = MAZE_GAME_TITLE;
 }
 
@@ -88,6 +90,7 @@ void MazeGame_Update(MazeGame_t* game, UserInput input, MazeButtons_t buttons, u
     if (game->state == MAZE_GAME_TITLE) {
         if (buttons.start_pressed) {
             MazeGame_ResetPlayer(game);
+            game->elapsed_ms = 0;
             game->state = MAZE_GAME_PLAYING;
         }
         return;
@@ -96,27 +99,30 @@ void MazeGame_Update(MazeGame_t* game, UserInput input, MazeButtons_t buttons, u
     if (game->state == MAZE_GAME_WIN) {
         if (buttons.start_pressed) {
             MazeGame_ResetPlayer(game);
+            game->elapsed_ms = 0;
             game->state = MAZE_GAME_TITLE;
         }
         return;
     }
 
+    game->elapsed_ms += delta_ms;
+
     switch (input.direction) {
         case N:
-            move_dir = 1.0f;
+            turn_dir = 1.0f;
             break;
         case S:
-            move_dir = -1.0f;
+            turn_dir = -1.0f;
             break;
         case W:
         case NW:
         case SW:
-            turn_dir = -1.0f;
+            move_dir = 1.0f;
             break;
         case E:
         case NE:
         case SE:
-            turn_dir = 1.0f;
+            move_dir = -1.0f;
             break;
         case CENTRE:
         default:
@@ -137,6 +143,7 @@ void MazeGame_Update(MazeGame_t* game, UserInput input, MazeButtons_t buttons, u
 
 void MazeGame_Draw(MazeGame_t* game)
 {
+    char timer_text[24];
     char angle_text[24];
 
     if (game->state == MAZE_GAME_TITLE) {
@@ -151,7 +158,11 @@ void MazeGame_Draw(MazeGame_t* game)
 
     LCD_Fill_Buffer(0);
     Raycaster_DrawFrame(game->player_x, game->player_y, game->player_angle);
-    LCD_printString("FIND EXIT", 8, 8, COLOUR_TEXT, 1);
+
+    snprintf(timer_text, sizeof(timer_text), "T:%02lu.%1lus",
+             (unsigned long)(game->elapsed_ms / 1000U),
+             (unsigned long)((game->elapsed_ms % 1000U) / 100U));
+    LCD_printString(timer_text, 8, 8, COLOUR_TIMER, 1);
 
     snprintf(angle_text, sizeof(angle_text), "A:%03d",
              (int)(game->player_angle * 180.0f / (float)M_PI));

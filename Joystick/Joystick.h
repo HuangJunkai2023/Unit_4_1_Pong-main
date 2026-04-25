@@ -102,7 +102,7 @@ typedef struct {
  */
 #define JOYSTICK_DEFAULT_CENTER_X 2048  ///< Default center position for X-axis (12-bit ADC: 0-4095, midpoint=2048)
 #define JOYSTICK_DEFAULT_CENTER_Y 2048  ///< Default center position for Y-axis (12-bit ADC: 0-4095, midpoint=2048)
-#define JOYSTICK_DEADZONE 200           ///< Default deadzone radius around center (in ADC units, ~5% of max range)
+#define JOYSTICK_DEADZONE 500           ///< Default deadzone radius around center (in ADC units, ~8% of max range)
 #define JOYSTICK_MAX_VALUE 4095         ///< Maximum 12-bit ADC value (used for normalization)
 /**
  * @}

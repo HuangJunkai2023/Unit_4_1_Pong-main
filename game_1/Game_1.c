@@ -16,6 +16,13 @@ extern Buzzer_cfg_t buzzer_cfg;
 
 static MazeGame_t maze_game;
 static uint8_t buttons_previous = 0;
+static uint8_t sfx_active = 0;
+static uint32_t sfx_end_tick = 0;
+
+typedef enum {
+    GAME_TIMER_COUNT_UP = 0,
+    GAME_TIMER_COUNT_DOWN
+} GameTimerMode;
 
 #define GAME1_FPS 60
 #define GAME1_FRAME_TIME_MS (1000U / GAME1_FPS)
@@ -219,13 +226,37 @@ static void Game1_DrawCountdownTimer(uint32_t elapsed_ms)
     LCD_printString(timer_text, 4, 4, 8, 1);
 }
 
-static void Game1_PlayBeep(uint32_t* buzz_until_ms)
+static void Game1_PlaySfx(uint32_t freq_hz, uint8_t volume, uint32_t duration_ms)
 {
-    buzzer_tone(&buzzer_cfg, GAME1_BUZZ_FREQ_HZ, GAME1_BUZZ_VOLUME);
-    *buzz_until_ms = HAL_GetTick() + GAME1_BUZZ_MS;
+    if (duration_ms == 0U || volume == 0U || freq_hz == 0U) {
+        buzzer_off(&buzzer_cfg);
+        sfx_active = 0;
+        return;
+    }
+
+    buzzer_tone(&buzzer_cfg, freq_hz, volume);
+    sfx_active = 1;
+    sfx_end_tick = HAL_GetTick() + duration_ms;
 }
 
-static void Game1_UpdateCountdownBuzzer(uint32_t elapsed_ms, int32_t* last_buzz_second, uint32_t* buzz_until_ms)
+static void Game1_UpdateSfx(void)
+{
+    if (!sfx_active) {
+        return;
+    }
+
+    if ((int32_t)(HAL_GetTick() - sfx_end_tick) >= 0) {
+        buzzer_off(&buzzer_cfg);
+        sfx_active = 0;
+    }
+}
+
+static void Game1_PlayBeep(void)
+{
+    Game1_PlaySfx(GAME1_BUZZ_FREQ_HZ, GAME1_BUZZ_VOLUME, GAME1_BUZZ_MS);
+}
+
+static void Game1_UpdateCountdownBuzzer(uint32_t elapsed_ms, int32_t* last_buzz_second)
 {
     uint32_t elapsed_seconds;
     int32_t remaining_seconds;
@@ -233,7 +264,7 @@ static void Game1_UpdateCountdownBuzzer(uint32_t elapsed_ms, int32_t* last_buzz_
 
     if (elapsed_ms >= GAME1_COUNTDOWN_MS) {
         buzzer_off(&buzzer_cfg);
-        *buzz_until_ms = 0;
+        sfx_active = 0;
         return;
     }
 
@@ -247,13 +278,8 @@ static void Game1_UpdateCountdownBuzzer(uint32_t elapsed_ms, int32_t* last_buzz_
     }
 
     if (should_buzz && remaining_seconds != *last_buzz_second) {
-        Game1_PlayBeep(buzz_until_ms);
+        Game1_PlayBeep();
         *last_buzz_second = remaining_seconds;
-    }
-
-    if (*buzz_until_ms != 0U && (int32_t)(HAL_GetTick() - *buzz_until_ms) >= 0) {
-        buzzer_off(&buzzer_cfg);
-        *buzz_until_ms = 0;
     }
 }
 
@@ -284,17 +310,13 @@ MenuState Game1_Run(void)
     uint32_t last_tick = HAL_GetTick();
     GameTimerMode timer_mode;
     int32_t last_buzz_second = -1;
-    uint32_t buzz_until_ms = 0;
 
     Game1_DrawLogo();
     HAL_Delay(2000);
     reset_button_edges();
     timer_mode = Game1_SelectTimerMode();
     if (timer_mode == GAME_TIMER_COUNT_DOWN) {
-        Game1_PlayBeep(&buzz_until_ms);
-        HAL_Delay(GAME1_BUZZ_MS);
-        buzzer_off(&buzzer_cfg);
-        buzz_until_ms = 0;
+        Game1_PlayBeep();
     }
     MazeGame_Init(&maze_game);
     MazeGame_Start(&maze_game);
@@ -339,9 +361,11 @@ MenuState Game1_Run(void)
         MazeGame_Draw(&maze_game);
 
         if (timer_mode == GAME_TIMER_COUNT_DOWN && maze_game.state == MAZE_GAME_PLAYING) {
-            Game1_UpdateCountdownBuzzer(maze_game.elapsed_ms, &last_buzz_second, &buzz_until_ms);
+            Game1_UpdateCountdownBuzzer(maze_game.elapsed_ms, &last_buzz_second);
             Game1_DrawCountdownTimer(maze_game.elapsed_ms);
         }
+
+        Game1_UpdateSfx();
 
         LCD_Refresh(&cfg0);
 

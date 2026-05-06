@@ -12,11 +12,12 @@ void PeriphCommonClock_Config(void);
 #include "Joystick.h"
 #include "LCD.h"
 #include "Buzzer.h"
+#include "PWM.h"
 #include "InputHandler.h"
 #include "Menu.h"
+#include "Game_1.h"
 #include "Game_2.h"
 #include "Game_3.h"
-#include "MazeGame.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -57,26 +58,20 @@ Buzzer_cfg_t buzzer_cfg = {
     .pwm_started = 0
 };
 
+// ===== PWM CONFIGURATION =====
+PWM_cfg_t pwm_cfg = {
+  .htim = &htim4,
+  .channel = TIM_CHANNEL_1,
+  .tick_freq_hz = 1000000,
+  .min_freq_hz = 10,
+  .max_freq_hz = 50000,
+  .setup_done = 0,
+  .pwm_started = 0,
+  .last_duty = 0
+};
+
 Joystick_t joystick_data;
-static MazeGame_t maze_game;
 static MenuSystem menu;
-static uint8_t buttons_previous = 0;
-
-#define FPS 60
-#define FRAME_TIME_MS (1000 / FPS)
-#define GAME1_COUNTDOWN_MS 120000U
-#define GAME1_BUZZ_MS 220U
-#define BUZZER_TIMER_TICK_HZ 1000000U
-#define BUZZER_TIM_CHANNEL TIM_CHANNEL_3
-
-#define EXT_BTN_FORWARD_GPIO_Port GPIOA
-#define EXT_BTN_FORWARD_Pin GPIO_PIN_6
-#define EXT_BTN_BACKWARD_GPIO_Port GPIOA
-#define EXT_BTN_BACKWARD_Pin GPIO_PIN_7
-#define EXT_BTN_LEFT_GPIO_Port GPIOC
-#define EXT_BTN_LEFT_Pin GPIO_PIN_8
-#define EXT_BTN_RIGHT_GPIO_Port GPIOC
-#define EXT_BTN_RIGHT_Pin GPIO_PIN_9
 
 typedef enum {
     GAME_TIMER_COUNT_UP = 0,
@@ -91,74 +86,6 @@ int _write(int file, char *ptr, int len) {
     return len;
 }
 
-static uint8_t any_board_button_down(void)
-{
-    if (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET) return 1;
-    if (HAL_GPIO_ReadPin(BTN2_GPIO_Port, BTN2_Pin) == GPIO_PIN_RESET) return 1;
-    if (HAL_GPIO_ReadPin(BTN3_GPIO_Port, BTN3_Pin) == GPIO_PIN_RESET) return 1;
-    if (HAL_GPIO_ReadPin(BTN4_GPIO_Port, BTN4_Pin) == GPIO_PIN_RESET) return 1;
-    if (HAL_GPIO_ReadPin(BTN6_GPIO_Port, BTN6_Pin) == GPIO_PIN_RESET) return 1;
-    if (HAL_GPIO_ReadPin(BTN7_GPIO_Port, BTN7_Pin) == GPIO_PIN_RESET) return 1;
-    if (HAL_GPIO_ReadPin(BTN8_GPIO_Port, BTN8_Pin) == GPIO_PIN_RESET) return 1;
-    return 0;
-}
-
-static MazeButtons_t read_buttons(void)
-{
-    MazeButtons_t buttons = {0};
-    const uint8_t pressed_now = any_board_button_down();
-
-    buttons.start_pressed = (uint8_t)(pressed_now && !buttons_previous);
-    buttons_previous = pressed_now;
-    return buttons;
-}
-
-static uint8_t is_active_low_pressed(GPIO_TypeDef* port, uint16_t pin)
-{
-    return (uint8_t)(HAL_GPIO_ReadPin(port, pin) == GPIO_PIN_RESET);
-}
-
-static UserInput read_direction_buttons(void)
-{
-    const uint8_t forward_pressed = is_active_low_pressed(EXT_BTN_FORWARD_GPIO_Port, EXT_BTN_FORWARD_Pin);
-    const uint8_t backward_pressed = is_active_low_pressed(EXT_BTN_BACKWARD_GPIO_Port, EXT_BTN_BACKWARD_Pin);
-    const uint8_t left_pressed = is_active_low_pressed(EXT_BTN_LEFT_GPIO_Port, EXT_BTN_LEFT_Pin);
-    const uint8_t right_pressed = is_active_low_pressed(EXT_BTN_RIGHT_GPIO_Port, EXT_BTN_RIGHT_Pin);
-    UserInput input = {
-        .direction = CENTRE,
-        .magnitude = 0.0f,
-        .angle = -1.0f
-    };
-
-    if (forward_pressed && !backward_pressed) {
-        if (left_pressed && !right_pressed) {
-            input.direction = S;
-        } else if (right_pressed && !left_pressed) {
-            input.direction = N;
-        } else {
-            input.direction = E;
-        }
-    } else if (backward_pressed && !forward_pressed) {
-        if (left_pressed && !right_pressed) {
-            input.direction = S;
-        } else if (right_pressed && !left_pressed) {
-            input.direction = N;
-        } else {
-            input.direction = W;
-        }
-    } else if (left_pressed && !right_pressed) {
-        input.direction = S;
-    } else if (right_pressed && !left_pressed) {
-        input.direction = N;
-    }
-
-    if (input.direction != CENTRE) {
-        input.magnitude = 1.0f;
-        input.angle = 0.0f;
-    }
-
-    return input;
-}
 
 static void draw_boot_title(void)
 {
@@ -167,316 +94,6 @@ static void draw_boot_title(void)
     LCD_printString("Starting...", 50, 100, 1, 2);
 }
 
-static void reset_button_edges(void)
-{
-    buttons_previous = any_board_button_down();
-}
-
-static void draw_placeholder_screen(const char* title)
-{
-    LCD_Fill_Buffer(0);
-    LCD_printString("MAIN MENU", 50, 18, 1, 2);
-    LCD_printString((char*)title, 72, 86, 1, 2);
-    LCD_printString("Coming soon", 54, 132, 8, 2);
-    LCD_printString("Press BT3", 68, 210, 1, 1);
-    LCD_printString("to return", 76, 226, 1, 1);
-    LCD_Refresh(&cfg0);
-}
-
-static void Buzzer_PB10_Off(void)
-{
-    __HAL_TIM_SET_COMPARE(&htim2, BUZZER_TIM_CHANNEL, 0);
-    HAL_TIM_PWM_Stop(&htim2, BUZZER_TIM_CHANNEL);
-}
-
-static void Buzzer_PB10_Tone(uint32_t freq_hz)
-{
-    uint32_t arr;
-
-    if (freq_hz == 0U) {
-        Buzzer_PB10_Off();
-        return;
-    }
-
-    arr = (BUZZER_TIMER_TICK_HZ / freq_hz) - 1U;
-    __HAL_TIM_SET_AUTORELOAD(&htim2, arr);
-    __HAL_TIM_SET_COUNTER(&htim2, 0);
-    __HAL_TIM_SET_COMPARE(&htim2, BUZZER_TIM_CHANNEL, (arr + 1U) / 2U);
-    HAL_TIM_PWM_Start(&htim2, BUZZER_TIM_CHANNEL);
-}
-
-static void Buzzer_PB10_BeepBlocking(uint32_t freq_hz, uint32_t duration_ms)
-{
-    Buzzer_PB10_Tone(freq_hz);
-    HAL_Delay(duration_ms);
-    Buzzer_PB10_Off();
-}
-
-static Direction read_menu_navigation_direction(void)
-{
-    Direction joystick_direction;
-
-    if (HAL_GPIO_ReadPin(EXT_BTN_BACKWARD_GPIO_Port, EXT_BTN_BACKWARD_Pin) == GPIO_PIN_RESET ||
-        HAL_GPIO_ReadPin(EXT_BTN_RIGHT_GPIO_Port, EXT_BTN_RIGHT_Pin) == GPIO_PIN_RESET) {
-        return N;
-    }
-
-    if (HAL_GPIO_ReadPin(EXT_BTN_FORWARD_GPIO_Port, EXT_BTN_FORWARD_Pin) == GPIO_PIN_RESET ||
-        HAL_GPIO_ReadPin(EXT_BTN_LEFT_GPIO_Port, EXT_BTN_LEFT_Pin) == GPIO_PIN_RESET) {
-        return S;
-    }
-
-    Joystick_Read(&joystick_cfg, &joystick_data);
-    joystick_direction = joystick_data.direction;
-
-    switch (joystick_direction) {
-        case W:
-        case NW:
-        case SW:
-            return N;
-
-        case E:
-        case NE:
-        case SE:
-            return S;
-
-        default:
-            return CENTRE;
-    }
-}
-
-static uint8_t is_select_pressed(void)
-{
-    return (uint8_t)(HAL_GPIO_ReadPin(BTN3_GPIO_Port, BTN3_Pin) == GPIO_PIN_RESET);
-}
-
-static void Game1_DrawLogo(void)
-{
-    LCD_Fill_Buffer(0);
-    LCD_printString("GAME 1", 50, 66, 8, 4);
-    LCD_printString("3D MAZE", 48, 122, 1, 3);
-    LCD_printString("Get Ready", 62, 184, 2, 2);
-    LCD_Refresh(&cfg0);
-}
-
-static void Game1_DrawTimerMenu(uint8_t selected_option)
-{
-    LCD_Fill_Buffer(0);
-    LCD_printString("GAME 1", 62, 28, 8, 3);
-    LCD_printString("Timer Mode", 48, 68, 1, 2);
-
-    if (selected_option == GAME_TIMER_COUNT_UP) {
-        LCD_printString(">", 42, 124, 1, 2);
-    }
-    LCD_printString("Count Up", 72, 124, 1, 2);
-
-    if (selected_option == GAME_TIMER_COUNT_DOWN) {
-        LCD_printString(">", 42, 168, 1, 2);
-    }
-    LCD_printString("Count Down", 72, 168, 1, 2);
-
-    LCD_printString("Press BT3", 56, 224, 1, 1);
-    LCD_Refresh(&cfg0);
-}
-
-static GameTimerMode Game1_SelectTimerMode(void)
-{
-    uint8_t selected_option = GAME_TIMER_COUNT_UP;
-    Direction last_direction = CENTRE;
-    uint8_t last_select_pressed = is_select_pressed();
-
-    while (1) {
-        const uint32_t frame_start = HAL_GetTick();
-        const Direction current_direction = read_menu_navigation_direction();
-        const uint8_t select_pressed = is_select_pressed();
-
-        if ((current_direction == S && last_direction != S) ||
-            (current_direction == N && last_direction != N)) {
-            selected_option = (uint8_t)(1U - selected_option);
-        }
-
-        last_direction = current_direction;
-
-        if (select_pressed && !last_select_pressed) {
-            HAL_Delay(120);
-            return (GameTimerMode)selected_option;
-        }
-
-        last_select_pressed = select_pressed;
-        Game1_DrawTimerMenu(selected_option);
-
-        {
-            const uint32_t frame_time = HAL_GetTick() - frame_start;
-            if (frame_time < 30U) {
-                HAL_Delay(30U - frame_time);
-            }
-        }
-    }
-}
-
-static void Game1_DrawCountdownTimer(uint32_t elapsed_ms)
-{
-    char timer_text[8];
-    uint32_t remaining_ms = 0;
-    uint32_t remaining_seconds;
-
-    if (elapsed_ms < GAME1_COUNTDOWN_MS) {
-        remaining_ms = GAME1_COUNTDOWN_MS - elapsed_ms;
-    }
-
-    remaining_seconds = (remaining_ms + 999U) / 1000U;
-    snprintf(timer_text, sizeof(timer_text), "%02lu:%02lu",
-             (unsigned long)(remaining_seconds / 60U),
-             (unsigned long)(remaining_seconds % 60U));
-
-    LCD_Draw_Rect(0, 0, 48, 12, 0, 1);
-    LCD_printString(timer_text, 4, 4, 8, 1);
-}
-
-static void Game1_PlayBeep(uint32_t* buzz_until_ms)
-{
-    Buzzer_PB10_Tone(2000);
-    *buzz_until_ms = HAL_GetTick() + GAME1_BUZZ_MS;
-}
-
-static void Game1_UpdateCountdownBuzzer(uint32_t elapsed_ms, int32_t* last_buzz_second, uint32_t* buzz_until_ms)
-{
-    uint32_t elapsed_seconds;
-    int32_t remaining_seconds;
-    uint8_t should_buzz = 0;
-
-    if (elapsed_ms >= GAME1_COUNTDOWN_MS) {
-        Buzzer_PB10_Off();
-        *buzz_until_ms = 0;
-        return;
-    }
-
-    elapsed_seconds = elapsed_ms / 1000U;
-    remaining_seconds = (int32_t)(GAME1_COUNTDOWN_MS / 1000U) - (int32_t)elapsed_seconds;
-
-    if (remaining_seconds <= 30) {
-        should_buzz = 1;
-    } else if ((remaining_seconds % 5) == 0 && remaining_seconds != (int32_t)(GAME1_COUNTDOWN_MS / 1000U)) {
-        should_buzz = 1;
-    }
-
-    if (should_buzz && remaining_seconds != *last_buzz_second) {
-        Game1_PlayBeep(buzz_until_ms);
-        *last_buzz_second = remaining_seconds;
-    }
-
-    if (*buzz_until_ms != 0U && (int32_t)(HAL_GetTick() - *buzz_until_ms) >= 0) {
-        Buzzer_PB10_Off();
-        *buzz_until_ms = 0;
-    }
-}
-
-static MenuState Game1_ShowFailScreen(void)
-{
-    reset_button_edges();
-    Buzzer_PB10_Off();
-
-    LCD_Fill_Buffer(0);
-    LCD_printString("TIME UP", 44, 58, 3, 3);
-    LCD_printString("YOU FAILED", 42, 112, 1, 2);
-    LCD_printString("Press BT3", 56, 190, 8, 2);
-    LCD_printString("to return", 62, 214, 1, 1);
-    LCD_Refresh(&cfg0);
-
-    while (1) {
-        const MazeButtons_t buttons = read_buttons();
-        if (buttons.start_pressed) {
-            HAL_Delay(120);
-            return MENU_STATE_HOME;
-        }
-        HAL_Delay(16);
-    }
-}
-
-static MenuState PlaceholderGame_Run(const char* title)
-{
-    reset_button_edges();
-    draw_placeholder_screen(title);
-
-    while (1) {
-        const MazeButtons_t buttons = read_buttons();
-        if (buttons.start_pressed) {
-            HAL_Delay(120);
-            return MENU_STATE_HOME;
-        }
-        HAL_Delay(16);
-    }
-}
-
-static MenuState Game1_Run(void)
-{
-    uint32_t last_tick = HAL_GetTick();
-    GameTimerMode timer_mode;
-    int32_t last_buzz_second = -1;
-    uint32_t buzz_until_ms = 0;
-
-    Game1_DrawLogo();
-    HAL_Delay(2000);
-    reset_button_edges();
-    timer_mode = Game1_SelectTimerMode();
-    if (timer_mode == GAME_TIMER_COUNT_DOWN) {
-        Game1_PlayBeep(&buzz_until_ms);
-        HAL_Delay(GAME1_BUZZ_MS);
-        Buzzer_PB10_Off();
-        buzz_until_ms = 0;
-    }
-    MazeGame_Init(&maze_game);
-    MazeGame_Start(&maze_game);
-    reset_button_edges();
-    Buzzer_PB10_Off();
-    last_tick = HAL_GetTick();
-
-    while (1)
-    {
-        const uint32_t now = HAL_GetTick();
-        MazeButtons_t buttons;
-        UserInput input;
-
-        if ((now - last_tick) < FRAME_TIME_MS) {
-            continue;
-        }
-
-        input.direction = CENTRE;
-        input.magnitude = 0.0f;
-        input.angle = -1.0f;
-
-        Joystick_Read(&joystick_cfg, &joystick_data);
-        input = read_direction_buttons();
-        if (input.direction == CENTRE) {
-            input = Joystick_GetInput(&joystick_data);
-        }
-
-        buttons = read_buttons();
-
-        if (maze_game.state == MAZE_GAME_WIN && buttons.start_pressed) {
-            Buzzer_PB10_Off();
-            HAL_Delay(120);
-            return MENU_STATE_HOME;
-        }
-
-        MazeGame_Update(&maze_game, input, buttons, now - last_tick);
-
-        if (timer_mode == GAME_TIMER_COUNT_DOWN && maze_game.elapsed_ms >= GAME1_COUNTDOWN_MS) {
-            return Game1_ShowFailScreen();
-        }
-
-        MazeGame_Draw(&maze_game);
-
-        if (timer_mode == GAME_TIMER_COUNT_DOWN && maze_game.state == MAZE_GAME_PLAYING) {
-            Game1_UpdateCountdownBuzzer(maze_game.elapsed_ms, &last_buzz_second, &buzz_until_ms);
-            Game1_DrawCountdownTimer(maze_game.elapsed_ms);
-        }
-
-        LCD_Refresh(&cfg0);
-
-        last_tick = now;
-    }
-}
 
 /**
   * @brief  The application entry point - ray-casting maze demo
@@ -494,14 +111,20 @@ int main(void)
     MX_USART2_UART_Init();
     MX_ADC1_Init();
     MX_TIM2_Init();
+    MX_TIM4_Init();
 
     Input_Init();
 
     LCD_init(&cfg0);
     LCD_Set_Palette(PALETTE_VINTAGE);
     buzzer_init(&buzzer_cfg);
+    PWM_Init(&pwm_cfg);
+    PWM_SetFreq(&pwm_cfg, 1000);
+    PWM_SetDuty(&pwm_cfg, 50);
     Joystick_Init(&joystick_cfg);
-    Buzzer_PB10_BeepBlocking(2000, 250);
+    buzzer_tone(&buzzer_cfg, 2000, 50);
+    HAL_Delay(250);
+    buzzer_off(&buzzer_cfg);
 
     draw_boot_title();
     LCD_Refresh(&cfg0);
@@ -515,7 +138,6 @@ int main(void)
     {
         switch (current_state) {
             case MENU_STATE_HOME:
-                reset_button_edges();
                 current_state = Menu_Run(&menu);
                 break;
 

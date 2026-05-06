@@ -222,8 +222,8 @@ static void Game1_DrawCountdownTimer(uint32_t elapsed_ms)
              (unsigned long)(remaining_seconds / 60U),
              (unsigned long)(remaining_seconds % 60U));
 
-    LCD_Draw_Rect(0, 0, 48, 12, 0, 1);
-    LCD_printString(timer_text, 4, 4, 8, 1);
+    LCD_Draw_Rect(0, 0, 78, 20, 0, 1);
+    LCD_printString(timer_text, 4, 4, 8, 2);
 }
 
 static void Game1_PlaySfx(uint32_t freq_hz, uint8_t volume, uint32_t duration_ms)
@@ -295,14 +295,8 @@ static MenuState Game1_ShowFailScreen(void)
     LCD_printString("to return", 62, 214, 1, 1);
     LCD_Refresh(&cfg0);
 
-    while (1) {
-        const MazeButtons_t buttons = read_buttons();
-        if (buttons.start_pressed) {
-            HAL_Delay(120);
-            return MENU_STATE_HOME;
-        }
-        HAL_Delay(16);
-    }
+    HAL_Delay(2000);
+    return MENU_STATE_HOME;
 }
 
 MenuState Game1_Run(void)
@@ -346,12 +340,6 @@ MenuState Game1_Run(void)
 
         buttons = read_buttons();
 
-        if (maze_game.state == MAZE_GAME_WIN && buttons.start_pressed) {
-            buzzer_off(&buzzer_cfg);
-            HAL_Delay(120);
-            return MENU_STATE_HOME;
-        }
-
         MazeGame_Update(&maze_game, input, buttons, now - last_tick);
 
         if (timer_mode == GAME_TIMER_COUNT_DOWN && maze_game.elapsed_ms >= GAME1_COUNTDOWN_MS) {
@@ -363,6 +351,13 @@ MenuState Game1_Run(void)
         if (timer_mode == GAME_TIMER_COUNT_DOWN && maze_game.state == MAZE_GAME_PLAYING) {
             Game1_UpdateCountdownBuzzer(maze_game.elapsed_ms, &last_buzz_second);
             Game1_DrawCountdownTimer(maze_game.elapsed_ms);
+        }
+
+        if (maze_game.state == MAZE_GAME_WIN) {
+            buzzer_off(&buzzer_cfg);
+            LCD_Refresh(&cfg0);
+            HAL_Delay(2000);
+            return MENU_STATE_HOME;
         }
 
         Game1_UpdateSfx();

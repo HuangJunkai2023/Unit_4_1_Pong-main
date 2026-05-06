@@ -48,10 +48,14 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/ST7789V2_Driver_STM32L4/Core/Src/LCD.c
     ${CMAKE_SOURCE_DIR}/ST7789V2_Driver_STM32L4/Core/Src/ST7789V2_Driver.c
     ${CMAKE_SOURCE_DIR}/Joystick/Joystick.c
+    ${CMAKE_SOURCE_DIR}/Buzzer/Buzzer.c
+    ${CMAKE_SOURCE_DIR}/InputHandler/InputHandler.c
     ${CMAKE_SOURCE_DIR}/Menu/Menu.c
-    ${CMAKE_SOURCE_DIR}/MazeGame/MazeGame.c
-    ${CMAKE_SOURCE_DIR}/MazeMap/MazeMap.c
-    ${CMAKE_SOURCE_DIR}/Raycaster/Raycaster.c
+    ${CMAKE_SOURCE_DIR}/game_2/Game_2.c
+    ${CMAKE_SOURCE_DIR}/game_3/Game_3.c
+    ${CMAKE_SOURCE_DIR}/game_1/MazeGame/MazeGame.c
+    ${CMAKE_SOURCE_DIR}/game_1/MazeMap/MazeMap.c
+    ${CMAKE_SOURCE_DIR}/game_1/Raycaster/Raycaster.c
 )
 
 # Add include paths
@@ -60,10 +64,14 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}
     ${CMAKE_SOURCE_DIR}/ST7789V2_Driver_STM32L4/Core/Inc
     ${CMAKE_SOURCE_DIR}/Joystick
+    ${CMAKE_SOURCE_DIR}/Buzzer
+    ${CMAKE_SOURCE_DIR}/InputHandler
     ${CMAKE_SOURCE_DIR}/Menu
-    ${CMAKE_SOURCE_DIR}/MazeGame
-    ${CMAKE_SOURCE_DIR}/MazeMap
-    ${CMAKE_SOURCE_DIR}/Raycaster
+    ${CMAKE_SOURCE_DIR}/game_2
+    ${CMAKE_SOURCE_DIR}/game_3
+    ${CMAKE_SOURCE_DIR}/game_1/MazeGame
+    ${CMAKE_SOURCE_DIR}/game_1/MazeMap
+    ${CMAKE_SOURCE_DIR}/game_1/Raycaster
 )
 
 # Add project symbols (macros)

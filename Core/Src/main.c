@@ -11,7 +11,11 @@ void PeriphCommonClock_Config(void);
 
 #include "Joystick.h"
 #include "LCD.h"
+#include "Buzzer.h"
+#include "InputHandler.h"
 #include "Menu.h"
+#include "Game_2.h"
+#include "Game_3.h"
 #include "MazeGame.h"
 
 #include <stdint.h>
@@ -40,6 +44,17 @@ Joystick_cfg_t joystick_cfg = {
     .center_y = JOYSTICK_DEFAULT_CENTER_Y,
     .deadzone = JOYSTICK_DEADZONE,
     .setup_done = 0
+};
+
+// ===== BUZZER CONFIGURATION =====
+Buzzer_cfg_t buzzer_cfg = {
+    .htim = &htim2,
+    .channel = TIM_CHANNEL_3,
+    .tick_freq_hz = 1000000,
+    .min_freq_hz = 20,
+    .max_freq_hz = 20000,
+    .setup_done = 0,
+    .pwm_started = 0
 };
 
 Joystick_t joystick_data;
@@ -480,8 +495,11 @@ int main(void)
     MX_ADC1_Init();
     MX_TIM2_Init();
 
+    Input_Init();
+
     LCD_init(&cfg0);
     LCD_Set_Palette(PALETTE_VINTAGE);
+    buzzer_init(&buzzer_cfg);
     Joystick_Init(&joystick_cfg);
     Buzzer_PB10_BeepBlocking(2000, 250);
 
@@ -506,11 +524,11 @@ int main(void)
                 break;
 
             case MENU_STATE_GAME_2:
-                current_state = PlaceholderGame_Run("Game 2");
+                current_state = Game2_Run();
                 break;
 
             case MENU_STATE_GAME_3:
-                current_state = PlaceholderGame_Run("Game 3");
+                current_state = Game3_Run();
                 break;
 
             default:

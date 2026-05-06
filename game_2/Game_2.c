@@ -16,7 +16,8 @@ extern Buzzer_cfg_t buzzer_cfg; // Buzzer control
 extern Joystick_cfg_t joystick_cfg;
 extern Joystick_t joystick_data;
 
-static uint8_t game2_down_last = 0;
+static uint8_t game2_forward_last = 0;
+static uint8_t game2_backward_last = 0;
 
 typedef enum {
     GAME1_MENU_START = 0,
@@ -178,15 +179,23 @@ static int16_t clamp_non_negative(int16_t value) {
     return value;
 }
 
-static uint8_t game2_down_pressed_edge(void) {
-    uint8_t down = (uint8_t)(HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_6) == GPIO_PIN_RESET);
-    uint8_t pressed = (uint8_t)(down && !game2_down_last);
-    game2_down_last = down;
+static uint8_t game2_forward_pressed_edge(void) {
+    uint8_t forward = (uint8_t)(HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_6) == GPIO_PIN_RESET);
+    uint8_t pressed = (uint8_t)(forward && !game2_forward_last);
+    game2_forward_last = forward;
     return pressed;
 }
 
-static void game2_sync_down_state(void) {
-    game2_down_last = (uint8_t)(HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_6) == GPIO_PIN_RESET);
+static uint8_t game2_backward_pressed_edge(void) {
+    uint8_t backward = (uint8_t)(HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_7) == GPIO_PIN_RESET);
+    uint8_t pressed = (uint8_t)(backward && !game2_backward_last);
+    game2_backward_last = backward;
+    return pressed;
+}
+
+static void game2_sync_button_states(void) {
+    game2_forward_last = (uint8_t)(HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_6) == GPIO_PIN_RESET);
+    game2_backward_last = (uint8_t)(HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_7) == GPIO_PIN_RESET);
 }
 
 static void play_battle_sfx(uint32_t freq_hz, uint8_t volume, uint16_t duration_ms) {
@@ -533,7 +542,7 @@ static void render_game1_menu(Game1MenuOption selected, Game1Difficulty difficul
     LCD_printString("Quit", 60, 190, 1, 2);
 
     LCD_printString("Joystick Up/Down: Move", 10, 215, 1, 1);
-    LCD_printString("DOWN: Select", 84, 230, 1, 1);
+    LCD_printString("FWD: Select", 86, 230, 1, 1);
 
     LCD_Refresh(&cfg0);
 }
@@ -581,7 +590,7 @@ static void render_deck_view_screen(void) {
     LCD_printString(line_boost, 58, 146, 1, 2);
     LCD_printString(total_line, 86, 174, 1, 1);
 
-    LCD_printString("DOWN: Back", 78, 200, 1, 1);
+    LCD_printString("FWD: Back", 82, 200, 1, 1);
     LCD_printString("View cards gained this run", 24, 218, 1, 1);
 
     LCD_Refresh(&cfg0);
@@ -645,18 +654,18 @@ static void render_battle_screen(const BattleState* state, Game1Difficulty diffi
     }
 
     LCD_printString(state->result_text, 8, 232, 1, 1);
-    LCD_printString("BT2: End Turn", 120, 220, 1, 1);
+    LCD_printString("BACK: End Turn", 100, 220, 1, 1);
 
     LCD_Refresh(&cfg0);
 }
 
 static void game1_show_deck_view(void) {
-    game2_sync_down_state();
+    game2_sync_button_states();
     while (1) {
         uint32_t frame_start = HAL_GetTick();
 
         Input_Read();
-        if (game2_down_pressed_edge()) {
+        if (game2_forward_pressed_edge()) {
             return;
         }
 
@@ -841,7 +850,7 @@ static void render_difficulty_menu(Game1DifficultyMenuOption selected, Game1Diff
     LCD_printString((char*)difficulty_to_string(difficulty), 150, 125, 1, 2);
 
     LCD_printString("Joystick Up/Down: Move", 10, 215, 1, 1);
-    LCD_printString("DOWN: Select", 84, 230, 1, 1);
+    LCD_printString("FWD: Select", 86, 230, 1, 1);
 
     LCD_Refresh(&cfg0);
 }
@@ -851,7 +860,7 @@ static uint8_t game1_run_difficulty_menu(Game1Difficulty* difficulty) {
     Game1DifficultyMenuOption selected = GAME1_DIFF_MENU_EASY;
     Direction last_direction = CENTRE;
 
-    game2_sync_down_state();
+    game2_sync_button_states();
 
     while (1) {
         uint32_t frame_start = HAL_GetTick();
@@ -867,7 +876,7 @@ static uint8_t game1_run_difficulty_menu(Game1Difficulty* difficulty) {
         }
         last_direction = current_direction;
 
-        if (game2_down_pressed_edge()) {
+        if (game2_forward_pressed_edge()) {
             if (selected == GAME1_DIFF_MENU_EASY) {
                 *difficulty = GAME1_DIFF_EASY;
                 return 0;
@@ -906,7 +915,7 @@ static MenuState game1_play_loop(Game1Difficulty difficulty) {
     HAL_Delay(60);
     buzzer_off(&buzzer_cfg);
 
-    game2_sync_down_state();
+    game2_sync_button_states();
 
     while (1) {
         uint32_t frame_start = HAL_GetTick();
@@ -933,7 +942,7 @@ static MenuState game1_play_loop(Game1Difficulty difficulty) {
         }
         last_direction = current_direction;
 
-        if (current_input.btn2_pressed && battle_state.player_energy > 0) {
+        if (game2_backward_pressed_edge() && battle_state.player_energy > 0) {
             uint8_t took_damage = run_battle_turn(&battle_state, difficulty, 1);
 
             if (took_damage) {
@@ -967,7 +976,7 @@ static MenuState game1_play_loop(Game1Difficulty difficulty) {
                 PWM_SetDuty(&pwm_cfg, 50);
                 return MENU_STATE_HOME;
             }
-        } else if (game2_down_pressed_edge()) {
+        } else if (game2_forward_pressed_edge()) {
             uint8_t took_damage = run_battle_turn(&battle_state, difficulty, 0);
 
             if (took_damage) {
@@ -1022,7 +1031,7 @@ MenuState Game2_Run(void) {
     Game1Difficulty difficulty = GAME1_DIFF_EASY;
     Direction last_direction = CENTRE;
 
-    game2_sync_down_state();
+    game2_sync_button_states();
 
     // Pre-game menu loop
     while (1) {
@@ -1042,8 +1051,8 @@ MenuState Game2_Run(void) {
         }
         last_direction = current_direction;
 
-        // BT3 confirms current menu item
-        if (game2_down_pressed_edge()) {
+        // Forward confirms current menu item
+        if (game2_forward_pressed_edge()) {
             if (selected_option == GAME1_MENU_START) {
                 return game1_play_loop(difficulty);
             }

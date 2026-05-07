@@ -110,13 +110,14 @@ int main(void)
     MX_GPIO_Init();
     MX_USART2_UART_Init();
     MX_ADC1_Init();
-    MX_TIM2_Init();
-    MX_TIM4_Init();
-
-    Input_Init();
 
     LCD_init(&cfg0);
     LCD_Set_Palette(PALETTE_VINTAGE);
+
+    // Re-apply PB10 AF config after LCD GPIO setup
+    MX_TIM2_Init();
+    MX_TIM4_Init();
+    Input_Init();
     buzzer_init(&buzzer_cfg);
     PWM_Init(&pwm_cfg);
     PWM_SetFreq(&pwm_cfg, 1000);

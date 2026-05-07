@@ -11,8 +11,14 @@ typedef enum {
     MAZE_GAME_WIN
 } MazeGameState_t;
 
+typedef enum {
+    MAZE_VIEW_FIRST_PERSON = 0,
+    MAZE_VIEW_MINIMAP
+} MazeViewMode_t;
+
 typedef struct {
     uint8_t start_pressed;
+    uint8_t toggle_view_pressed;
 } MazeButtons_t;
 
 typedef struct {
@@ -21,6 +27,7 @@ typedef struct {
     float player_angle;
     uint32_t elapsed_ms;
     MazeGameState_t state;
+    MazeViewMode_t view_mode;
 } MazeGame_t;
 
 void MazeGame_Init(MazeGame_t* game);

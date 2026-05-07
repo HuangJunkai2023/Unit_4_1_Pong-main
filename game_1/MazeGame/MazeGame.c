@@ -19,6 +19,15 @@
 #define COLOUR_TIMER 3
 #define COLOUR_ACCENT 4
 
+#define COLOUR_MINI_WALL 2
+#define COLOUR_MINI_FLOOR 1
+#define COLOUR_MINI_EXIT 8
+#define COLOUR_MINI_PLAYER 6
+
+#define MINIMAP_TILE_SIZE 12
+#define MINIMAP_OFFSET_X ((RAYCASTER_SCREEN_WIDTH - (MAZE_MAP_WIDTH * MINIMAP_TILE_SIZE)) / 2)
+#define MINIMAP_OFFSET_Y ((RAYCASTER_SCREEN_HEIGHT - (MAZE_MAP_HEIGHT * MINIMAP_TILE_SIZE)) / 2)
+
 static float MazeGame_NormalizeAngle(float angle)
 {
     while (angle < 0.0f) {
@@ -38,6 +47,34 @@ static void MazeGame_ResetPlayer(MazeGame_t* game)
     game->player_x = map_info->start_x;
     game->player_y = map_info->start_y;
     game->player_angle = 0.0f;
+}
+
+static void MazeGame_DrawMinimap(const MazeGame_t* game)
+{
+    for (int y = 0; y < MAZE_MAP_HEIGHT; y++) {
+        for (int x = 0; x < MAZE_MAP_WIDTH; x++) {
+            const MazeTile_t tile = MazeMap_GetTile(x, y);
+            uint8_t colour = COLOUR_MINI_FLOOR;
+
+            if (tile == MAZE_TILE_WALL) {
+                colour = COLOUR_MINI_WALL;
+            } else if (tile == MAZE_TILE_EXIT) {
+                colour = COLOUR_MINI_EXIT;
+            }
+
+            LCD_Draw_Rect((uint16_t)(MINIMAP_OFFSET_X + x * MINIMAP_TILE_SIZE),
+                          (uint16_t)(MINIMAP_OFFSET_Y + y * MINIMAP_TILE_SIZE),
+                          MINIMAP_TILE_SIZE, MINIMAP_TILE_SIZE, colour, 1);
+        }
+    }
+
+    const uint16_t player_px = (uint16_t)(MINIMAP_OFFSET_X + game->player_x * MINIMAP_TILE_SIZE);
+    const uint16_t player_py = (uint16_t)(MINIMAP_OFFSET_Y + game->player_y * MINIMAP_TILE_SIZE);
+    const uint16_t facing_x = (uint16_t)(player_px + cosf(game->player_angle) * 6.0f);
+    const uint16_t facing_y = (uint16_t)(player_py + sinf(game->player_angle) * 6.0f);
+
+    LCD_Draw_Circle(player_px, player_py, 3, COLOUR_MINI_PLAYER, 1);
+    LCD_Draw_Line(player_px, player_py, facing_x, facing_y, COLOUR_MINI_PLAYER);
 }
 
 static void MazeGame_TryMove(MazeGame_t* game, float distance)
@@ -80,6 +117,7 @@ void MazeGame_Init(MazeGame_t* game)
     MazeGame_ResetPlayer(game);
     game->elapsed_ms = 0;
     game->state = MAZE_GAME_TITLE;
+    game->view_mode = MAZE_VIEW_FIRST_PERSON;
 }
 
 void MazeGame_Start(MazeGame_t* game)
@@ -87,6 +125,7 @@ void MazeGame_Start(MazeGame_t* game)
     MazeGame_ResetPlayer(game);
     game->elapsed_ms = 0;
     game->state = MAZE_GAME_PLAYING;
+    game->view_mode = MAZE_VIEW_FIRST_PERSON;
 }
 
 void MazeGame_Update(MazeGame_t* game, UserInput input, MazeButtons_t buttons, uint32_t delta_ms)
@@ -111,6 +150,12 @@ void MazeGame_Update(MazeGame_t* game, UserInput input, MazeButtons_t buttons, u
             game->state = MAZE_GAME_TITLE;
         }
         return;
+    }
+
+    if (buttons.toggle_view_pressed) {
+        game->view_mode = (game->view_mode == MAZE_VIEW_FIRST_PERSON)
+                              ? MAZE_VIEW_MINIMAP
+                              : MAZE_VIEW_FIRST_PERSON;
     }
 
     game->elapsed_ms += delta_ms;
@@ -165,7 +210,11 @@ void MazeGame_Draw(MazeGame_t* game)
     }
 
     LCD_Fill_Buffer(0);
-    Raycaster_DrawFrame(game->player_x, game->player_y, game->player_angle);
+    if (game->view_mode == MAZE_VIEW_MINIMAP) {
+        MazeGame_DrawMinimap(game);
+    } else {
+        Raycaster_DrawFrame(game->player_x, game->player_y, game->player_angle);
+    }
 
     snprintf(timer_text, sizeof(timer_text), "T:%02lu.%1lus",
              (unsigned long)(game->elapsed_ms / 1000U),

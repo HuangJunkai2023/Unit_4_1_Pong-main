@@ -16,6 +16,7 @@ extern Buzzer_cfg_t buzzer_cfg;
 
 static MazeGame_t maze_game;
 static uint8_t buttons_previous = 0;
+static uint8_t joystick_previous = 0;
 static uint8_t sfx_active = 0;
 static uint32_t sfx_end_tick = 0;
 
@@ -30,6 +31,14 @@ typedef enum {
 #define GAME1_BUZZ_MS 220U
 #define GAME1_BUZZ_FREQ_HZ 2000U
 #define GAME1_BUZZ_VOLUME 50U
+
+#define GAME1_MELODY_GAP_MS 40U
+
+static const uint16_t win_melody_freqs[] = {784, 988, 1175, 1568, 1976, 1568, 1976};
+static const uint16_t win_melody_durations[] = {90, 90, 90, 110, 160, 110, 220};
+
+static const uint16_t fail_melody_freqs[] = {392, 330, 262, 196};
+static const uint16_t fail_melody_durations[] = {140, 140, 170, 260};
 
 static uint8_t any_board_button_down(void)
 {
@@ -47,9 +56,12 @@ static MazeButtons_t read_buttons(void)
 {
     MazeButtons_t buttons = {0};
     const uint8_t pressed_now = any_board_button_down();
+    const uint8_t joystick_now = (uint8_t)(HAL_GPIO_ReadPin(BTN3_GPIO_Port, BTN3_Pin) == GPIO_PIN_RESET);
 
     buttons.start_pressed = (uint8_t)(pressed_now && !buttons_previous);
+    buttons.toggle_view_pressed = (uint8_t)(joystick_now && !joystick_previous);
     buttons_previous = pressed_now;
+    joystick_previous = joystick_now;
     return buttons;
 }
 
@@ -103,6 +115,7 @@ static UserInput read_direction_buttons(void)
 static void reset_button_edges(void)
 {
     buttons_previous = any_board_button_down();
+    joystick_previous = (uint8_t)(HAL_GPIO_ReadPin(BTN3_GPIO_Port, BTN3_Pin) == GPIO_PIN_RESET);
 }
 
 static Direction read_menu_navigation_direction(void)
@@ -239,6 +252,28 @@ static void Game1_PlaySfx(uint32_t freq_hz, uint8_t volume, uint32_t duration_ms
     sfx_end_tick = HAL_GetTick() + duration_ms;
 }
 
+static void Game1_PlayMelody(const uint16_t* freqs, const uint16_t* durations, uint8_t count)
+{
+    for (uint8_t i = 0; i < count; i++) {
+        buzzer_tone(&buzzer_cfg, freqs[i], 55);
+        HAL_Delay(durations[i]);
+        buzzer_off(&buzzer_cfg);
+        HAL_Delay(GAME1_MELODY_GAP_MS);
+    }
+}
+
+static void Game1_PlayWinMelody(void)
+{
+    const uint8_t count = (uint8_t)(sizeof(win_melody_freqs) / sizeof(win_melody_freqs[0]));
+    Game1_PlayMelody(win_melody_freqs, win_melody_durations, count);
+}
+
+static void Game1_PlayFailMelody(void)
+{
+    const uint8_t count = (uint8_t)(sizeof(fail_melody_freqs) / sizeof(fail_melody_freqs[0]));
+    Game1_PlayMelody(fail_melody_freqs, fail_melody_durations, count);
+}
+
 static void Game1_UpdateSfx(void)
 {
     if (!sfx_active) {
@@ -287,6 +322,8 @@ static MenuState Game1_ShowFailScreen(void)
 {
     reset_button_edges();
     buzzer_off(&buzzer_cfg);
+
+    Game1_PlayFailMelody();
 
     LCD_Fill_Buffer(0);
     LCD_printString("TIME UP", 44, 58, 3, 3);
@@ -355,6 +392,7 @@ MenuState Game1_Run(void)
 
         if (maze_game.state == MAZE_GAME_WIN) {
             buzzer_off(&buzzer_cfg);
+            Game1_PlayWinMelody();
             LCD_Refresh(&cfg0);
             HAL_Delay(2000);
             return MENU_STATE_HOME;
